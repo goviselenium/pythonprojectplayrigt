@@ -1,0 +1,80 @@
+trigger:
+  - main
+
+pool:
+  vmImage: 'windows-latest'
+
+parameters:
+  - name: environment
+    displayName: Target Environment
+    type: string
+    default: 'dev'
+    values:
+      - dev
+      - uat
+      - staging
+      - prod
+
+variables:
+  buildConfiguration: 'Release'
+  TEST_ENVIRONMENT: ${{ parameters.environment }}
+
+steps:
+- task: UseDotNet@2
+  displayName: 'Use .NET SDK 8.x'
+  inputs:
+    packageType: 'sdk'
+    version: '8.x'
+
+- task: DotNetCoreCLI@2
+  displayName: 'Restore NuGet Packages'
+  inputs:
+    command: 'restore'
+    projects: '**/*.csproj'
+
+- task: DotNetCoreCLI@2
+  displayName: 'Build Solution'
+  inputs:
+    command: 'build'
+    arguments: '--configuration $(buildConfiguration)'
+    projects: '**/*.csproj'
+
+# Dynamically locate and execute the playwright.ps1 script to install browser binaries.
+- powershell: |
+    $playwrightPs = Get-ChildItem -Path . -Filter "playwright.ps1" -Recurse | Select-Object -First 1
+    if ($playwrightPs) {
+      $playwrightDir = $playwrightPs.DirectoryName
+      Write-Host "Playwright found at $playwrightDir"
+      cd $playwrightDir
+      .\playwright.ps1 install
+    } else {
+      Write-Error "playwright.ps1 not found in build directory."
+      exit 1
+    }
+  displayName: 'Install Playwright Browsers'
+
+- task: DotNetCoreCLI@2
+  displayName: 'Run Playwright NUnit Tests'
+  inputs:
+    command: 'test'
+    projects: '**/*.csproj'
+    arguments: '--configuration $(buildConfiguration) --no-build --logger "trx;LogFileName=test_results.trx"'
+  env:
+    TEST_ENVIRONMENT: $(TEST_ENVIRONMENT)
+
+- task: PublishTestResults@2
+  displayName: 'Publish Test Results to Azure Pipelines'
+  inputs:
+    testResultsFormat: 'VSTest'
+    testResultsFiles: '**/test_results.trx'
+    mergeTestResults: true
+    failTaskOnFailedTests: true
+  condition: succeededOrFailed()
+
+- task: PublishPipelineArtifact@1
+  displayName: 'Publish Extent Report & Test Media'
+  inputs:
+    targetPath: 'Framework/bin/$(buildConfiguration)/net8.0/TestResults'
+    artifactName: 'TestReportAndMedia'
+    publishLocation: 'pipeline'
+  condition: succeededOrFailed()

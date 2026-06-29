@@ -1,0 +1,12 @@
+[
+  {
+    "username": "practice",
+    "password": "SuperSecretPassword!",
+    "expected_success": true
+  },
+  {
+    "username": "invalid_username",
+    "password": "invalid_password",
+    "expected_success": false
+  }
+]

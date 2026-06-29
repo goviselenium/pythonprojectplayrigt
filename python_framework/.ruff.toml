@@ -1,0 +1,13 @@
+# 38. Code quality checks linting configuration
+line-length = 120
+indent-width = 4
+target-version = "py310"
+
+[lint]
+# Select Pyflakes (F), Pycodestyle (E, W), Isort (I), and Naming (N) rules
+select = ["E", "F", "W", "I", "N"]
+ignore = []
+
+[format]
+quote-style = "double"
+indent-style = "space"
